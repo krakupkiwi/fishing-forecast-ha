@@ -37,7 +37,7 @@
 (function () {
 if (customElements.get("fishing-forecast-card")) return;
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 
 const RATING_CLASS = {
   exceptional: "r-exceptional",
@@ -522,6 +522,25 @@ class FishingForecastCard extends HTMLElement {
           { class: "warn" },
           h("ha-icon", { icon: "mdi:alert-circle-outline" }),
           h("span", null, "Entity ", h("code", { text: this._spot || "?" }), " not found.")
+        )
+      );
+    } else if (days.length && !("next_session" in a)) {
+      // The integration (Python, loaded at Home Assistant start-up) is older than
+      // this card (served fresh from disk): typical right after a HACS update
+      // without a restart. Its sensor lacks the v0.3 fields, so anything shown
+      // here would be wrong, e.g. "no upcoming window" on a good fortnight.
+      nodes.push(
+        h(
+          "div",
+          { class: "warn" },
+          h("ha-icon", { icon: "mdi:alert-circle-outline" }),
+          h(
+            "span",
+            null,
+            `This card is v${CARD_VERSION} but the Fishing Forecast integration running in ` +
+              "Home Assistant is older. Restart Home Assistant to finish updating, then " +
+              "refresh this page."
+          )
         )
       );
     } else if (st.state === "unavailable" || !days.length) {

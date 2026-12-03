@@ -106,6 +106,10 @@ Type: JavaScript Module
 ## Notes
 
 - Uses Home Assistant theme variables, so it follows light/dark and custom themes.
+- After a HACS update, the browser gets the new card at once but the integration's
+  Python code only updates when Home Assistant restarts. If the sensor lacks the
+  fields this card needs (no `next_session`), the card says so and asks for a
+  restart instead of showing misleading results.
 - The day-detail chart favours a few clear layers over a dense multi-axis plot;
   the numeric readout below it covers gust / swell period.
 - Iterate on it outside HA with `tools/card-preview/` (see `tools/README.md`). The
