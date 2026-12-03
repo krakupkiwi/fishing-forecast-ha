@@ -114,9 +114,12 @@
       <button id="theme" aria-pressed="false">Dark</button>
       <button class="w" data-w="300" aria-pressed="false">300</button>
       <button class="w" data-w="380" aria-pressed="true">380</button>
-      <button class="w" data-w="440" aria-pressed="false">440</button>
-      <button id="open" aria-pressed="false">Open best day</button>
-      <button id="all" aria-pressed="false">Show all 14</button>
+      <button class="w" data-w="560" aria-pressed="false">560</button>
+      <button id="open" aria-pressed="false">Open next session day</button>
+      <button id="list" aria-pressed="false">Window list</button>
+      <button id="fail" aria-pressed="false">Failed refresh</button>
+      <button id="wsfail" aria-pressed="false">Hourly fails</button>
+      <span id="tz" style="color: var(--secondary-text-color)"></span>
       <span id="err" style="color: var(--error-color)"></span>
     </div>
     <div class="stage">
@@ -134,8 +137,6 @@
       // ---- stand-ins for the HA custom elements the card references ----
       const ICONS = {
         "mdi:fish": "🐟",
-        "mdi:waves": "🌊",
-        "mdi:weather-windy": "💨",
         "mdi:alert-outline": "⚠️",
         "mdi:alert-circle-outline": "⛔",
       };
@@ -152,30 +153,53 @@
       }
       if (!customElements.get("ha-icon")) customElements.define("ha-icon", HaIcon);
       if (!customElements.get("ha-card")) {
-        customElements.define("ha-card", class extends HTMLElement {});
+        // Like HA's ha-card: block-level with its own card styling, which (unlike
+        // a page stylesheet) also applies inside the card's shadow root.
+        customElements.define(
+          "ha-card",
+          class extends HTMLElement {
+            constructor() {
+              super();
+              const s = this.attachShadow({ mode: "open" });
+              s.innerHTML = `<style>:host { display: block; background: var(--card-background-color);
+                border-radius: var(--ha-card-border-radius, 12px); border: 1px solid var(--divider-color);
+                box-shadow: 0 2px 6px rgba(0,0,0,.12); color: var(--primary-text-color); }</style><slot></slot>`;
+            }
+          }
+        );
       }
     </script>
     <script src="../../custom_components/fishing_forecast/frontend/fishing-forecast-card.js"></script>
     <script>
-      const ENTITY = "sensor.mindarie_best_fishing_day";
-      const state = { instances: [], fixture: null };
+      const state = { instances: [], fixture: null, fail: false, wsfail: false };
+      document.getElementById("tz").textContent =
+        "browser zone: " + Intl.DateTimeFormat().resolvedOptions().timeZone;
 
       function makeHass(fixture) {
+        const states = {};
+        for (const spot of fixture.spots) {
+          const attrs = { ...spot.state };
+          if (state.fail) {
+            attrs.update_ok = false;
+            attrs.update_error = "weather fetch failed: preview: simulated outage";
+          }
+          states[spot.entity_id] = {
+            entity_id: spot.entity_id,
+            state: spot.state_value ?? "unknown",
+            last_updated: fixture.now + (state.fail ? "#fail" : ""),
+            last_changed: fixture.now,
+            attributes: attrs,
+          };
+        }
         return {
-          states: {
-            [ENTITY]: {
-              entity_id: ENTITY,
-              state: fixture.state.days?.[0]?.date ?? "unknown",
-              last_updated: "2026-09-10T02:00:00+00:00",
-              last_changed: "2026-09-10T02:00:00+00:00",
-              attributes: fixture.state,
-            },
-          },
+          states,
           callWS(msg) {
-            if (msg.type === "fishing_forecast/hourly") {
-              return new Promise((r) => setTimeout(() => r(fixture.hourly), 250));
+            if (msg.type !== "fishing_forecast/hourly") {
+              return Promise.reject(new Error("unknown ws command " + msg.type));
             }
-            return Promise.reject(new Error("unknown ws command " + msg.type));
+            if (state.wsfail) return Promise.reject(new Error("preview: simulated websocket error"));
+            const spot = fixture.spots.find((s) => s.state.entry_id === msg.entry_id);
+            return new Promise((r) => setTimeout(() => r(spot.hourly), 250));
           },
         };
       }
@@ -184,7 +208,14 @@
         const host = document.getElementById(id);
         host.replaceChildren();
         const el = document.createElement("fishing-forecast-card");
-        el.setConfig({ entity: ENTITY, title: "Fishing Forecast" });
+        const first = state.fixture.spots[0].entity_id;
+        // ?single limits the card to the real spot (no selector), e.g. for README screenshots.
+        const single = new URLSearchParams(location.search).has("single");
+        el.setConfig({
+          entity: first,
+          title: "Fishing Forecast",
+          ...(single ? { entities: [first] } : {}),
+        });
         el.hass = makeHass(state.fixture);
         host.appendChild(el);
         return el;
@@ -192,23 +223,15 @@
 
       function remountAll() {
         state.instances = [mount("mount-light"), mount("mount-dark")];
-        syncButtons();
       }
 
-      function syncButtons() {
-        document.getElementById("open").setAttribute(
-          "aria-pressed",
-          String(state.instances.every((e) => e._openDate)),
-        );
-        document.getElementById("all").setAttribute(
-          "aria-pressed",
-          String(state.instances.every((e) => e._showAll)),
-        );
+      function press(id, on) {
+        document.getElementById(id).setAttribute("aria-pressed", String(on));
       }
 
       document.getElementById("theme").addEventListener("click", (ev) => {
         const on = ev.target.getAttribute("aria-pressed") !== "true";
-        ev.target.setAttribute("aria-pressed", String(on));
+        press("theme", on);
         ev.target.textContent = on ? "Light" : "Dark";
         document.body.style.background = on ? "#111" : "";
       });
@@ -222,19 +245,32 @@
       }
 
       document.getElementById("open").addEventListener("click", () => {
-        const best = state.instances[0];
-        const days = state.fixture.state.days;
-        const bi = best._bestIndex(days);
-        for (const e of state.instances) e._toggleDay(days[bi].date);
-        syncButtons();
+        for (const e of state.instances) {
+          const rec = e._attrs.next_session || e._attrs.best_in_forecast;
+          if (rec) e._toggleDay(rec.date);
+        }
+        press("open", state.instances.every((e) => e._openDate));
       });
 
-      document.getElementById("all").addEventListener("click", () => {
+      document.getElementById("list").addEventListener("click", () => {
         for (const e of state.instances) {
-          e._showAll = !e._showAll;
+          e._listOpen = !e._listOpen;
+          e._showAll = e._listOpen;
           e._render();
         }
-        syncButtons();
+        press("list", state.instances[0]._listOpen);
+      });
+
+      document.getElementById("fail").addEventListener("click", () => {
+        state.fail = !state.fail;
+        press("fail", state.fail);
+        for (const e of state.instances) e.hass = makeHass(state.fixture);
+      });
+
+      document.getElementById("wsfail").addEventListener("click", () => {
+        state.wsfail = !state.wsfail;
+        press("wsfail", state.wsfail);
+        remountAll();
       });
 
       fetch("./card-fixture.json")
@@ -244,6 +280,11 @@
         })
         .then((f) => {
           state.fixture = f;
+          // Freeze the page clock at the fixture's "now" so ages and "today" read
+          // as they would have in Home Assistant at that moment.
+          const offset = new Date(f.now).getTime() - Date.now();
+          const realNow = Date.now.bind(Date);
+          Date.now = () => realNow() + offset;
           remountAll();
         })
         .catch((e) => {

@@ -46,11 +46,22 @@ def _load(name: str) -> dict[str, Any]:
     return json.loads((_FIXTURES / name).read_text(encoding="utf-8"))
 
 
+# The Open-Meteo fixtures were captured on 2026-09-10 (tests/fixtures/manifest.json).
+# Recommendations only consider windows that have not started, so the clock is
+# frozen at 10:00 Perth that morning; on the real date every window is past.
+FIXTURE_NOW = "2026-09-10T02:00:00+00:00"
+
+
 @pytest.fixture(autouse=True)
 def _auto_enable_custom_integrations(
     enable_custom_integrations: Any,
 ) -> Iterator[None]:
     yield
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock(freezer: Any) -> None:
+    freezer.move_to(FIXTURE_NOW)
 
 
 @pytest.fixture

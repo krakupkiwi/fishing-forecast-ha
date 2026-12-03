@@ -143,8 +143,13 @@ class ScoringConfig:
     outlook_weights: dict[Component, float]
 
     window_hours: int = 3
-    # Optional inclusive local-hour range a valid window must sit within, e.g. (4, 21).
+    # Optional inclusive local-hour range every hour of a valid window must sit
+    # within, e.g. (4, 21). ``start > end`` wraps past midnight: (20, 4) allows
+    # hours 20-23 and 0-4.
     preferred_hours: tuple[int, int] | None = None
+    # "Next session" = the earliest upcoming window scoring at least this (the
+    # Fair band). A proposed planning default — see docs/improvement-plan.md.
+    next_session_min_score: float = 60.0
     # Daily score = best_window*(1-w) + second_nonoverlapping_window*w. Default 0
     # (pure best window = "when is the one best time"). The historical backtest
     # showed a non-zero weight compresses the scale without improving day ranking
@@ -184,6 +189,10 @@ class WeatherHour:
     pressure_msl_hpa: float | None
     air_temp_c: float | None = None
     weather_code: int | None = None
+    # Display only — no scoring weight.
+    humidity_pct: float | None = None
+    visibility_m: float | None = None
+    uv_index: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,6 +210,9 @@ class MarineHour:
     wind_wave_period_s: float | None = None
     sst_c: float | None = None
     sea_level_m: float | None = None  # sea_level_height_msl, datum = global MSL
+    # Display only — modelled surface current (fine model only).
+    current_kmh: float | None = None
+    current_direction_deg: float | None = None  # "going to"
 
     # Provenance, set by the merge step.
     has_fine_marine: bool = False  # came from best_match (MeteoFrance MFWAM 0.08°)
@@ -214,8 +226,10 @@ class AstroDay:
     date_local: date
     sunrise_utc: datetime | None
     sunset_utc: datetime | None
-    dawn_utc: datetime | None = None
+    dawn_utc: datetime | None = None  # civil twilight (sun centre -6°)
     dusk_utc: datetime | None = None
+    nautical_dawn_utc: datetime | None = None  # sun centre -12°
+    nautical_dusk_utc: datetime | None = None
     moonrise_utc: datetime | None = None
     moonset_utc: datetime | None = None
     moon_upper_transit_utc: datetime | None = None  # overhead
@@ -303,6 +317,13 @@ class HourlyScore:
     weather: WeatherHour | None = None
     marine: MarineHour | None = None
     tide: TideState | None = None
+    # Input provenance (docs/improvement-plan.md §2): which source each input
+    # came from at this hour. marine: "fine" | "coarse" | None (missing);
+    # tide: "modelled" | "harmonic" | None (missing); tide_station names the
+    # harmonic station when tide_source == "harmonic".
+    marine_source: str | None = None
+    tide_source: str | None = None
+    tide_station: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +332,11 @@ class FishingWindow:
     end_utc: datetime  # exclusive boundary (start of hour after last included sample)
     score: float
     is_end_inclusive_sample: bool = False
+    # FULL only when every hour in the window was scored with the full input set.
+    confidence: Confidence = Confidence.OUTLOOK
+    # Why the window is not FULL (or which inputs fell back), in plain words,
+    # e.g. "Fine swell forecast ends before this session".
+    coverage_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,6 +350,9 @@ class DailyForecast:
     sunrise_local: str | None  # "HH:MM"
     sunset_local: str | None
     highlights: tuple[str, ...] = ()
+    # True when the day had windows but every one has already started (so the
+    # day's best_window/score are empty "for the rest of today").
+    no_remaining_window: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,6 +367,21 @@ class DataHealth:
 
 
 @dataclass(frozen=True, slots=True)
+class TideSourceInfo:
+    """Where the tide series came from, for the card's Tides view.
+
+    ``datum`` states what the heights are measured from; compare heights from
+    different sources only after confirming a common datum.
+    """
+
+    modelled_hours: int = 0
+    harmonic_hours: int = 0
+    station_key: str | None = None
+    station_name: str | None = None
+    datum: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ForecastBundle:
     """The coordinator's return value. Comparable so ``always_update=False`` works."""
 
@@ -349,6 +393,43 @@ class ForecastBundle:
     generated_utc: datetime = field(compare=False)
     solunar_periods: tuple[SolunarPeriod, ...] = ()
     tide_extremes: tuple[TideExtremePoint, ...] = ()
+    # Every valid rolling window (started or not), best score first. The
+    # time-dependent view (recommendations, remaining-window daily rows) is
+    # recomputed from these between source refreshes — see core.view_at().
+    windows: tuple[FishingWindow, ...] = ()
+    tide_info: TideSourceInfo = field(default_factory=TideSourceInfo)
+    # Only needed to recompute the daily rows between refreshes.
+    scoring: ScoringConfig | None = field(default=None, compare=False)
+    astro_by_date: dict[date, AstroDay] = field(default_factory=dict, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Recommendation:
+    """A recommended session window plus why it was picked."""
+
+    window: FishingWindow
+    rating: Rating
+    highlights: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ForecastView:
+    """The forecast as seen at one instant: what the card and sensors show.
+
+    ``next_session``: earliest upcoming window rated Fair or better (None when
+    nothing qualifies). ``best_in_forecast``: highest-scoring upcoming window,
+    full-coverage windows first. ``underway``: a previously recommended next
+    session that has started and not yet ended.
+    """
+
+    bundle: ForecastBundle
+    now_utc: datetime
+    daily: tuple[DailyForecast, ...]
+    next_session: Recommendation | None
+    best_in_forecast: Recommendation | None
+    underway: Recommendation | None = None
+    next_high_tide: TideExtremePoint | None = None
+    next_low_tide: TideExtremePoint | None = None
 
 
 # --------------------------------------------------------------------------- #

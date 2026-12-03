@@ -6,8 +6,13 @@ registered automatically on setup — no manual resource entry needed in the com
 case.
 
 Plain custom element, no build step. Rendered with real DOM nodes (no `innerHTML`
-string assembly), and it re-renders only when the forecast data, the open day, or
-the "show all" toggle change — not on every Home Assistant state event.
+string assembly), and it re-renders only when the selected spot's data, the open
+day, the window list or the hourly cache change — not on every Home Assistant
+state event.
+
+The card never picks windows itself. Next session, best in forecast, underway and
+each day's best remaining window come from the `…_best_fishing_day` sensor, so the
+card always agrees with the sensors.
 
 ## Usage
 
@@ -18,28 +23,59 @@ entity: sensor.mindarie_best_fishing_day
 
 | Option | Default | Description |
 |---|---|---|
-| `entity` | — (required) | The `…_best_fishing_day` sensor for the location. It carries the 14-day summary, `health` and `entry_id` in its attributes. |
+| `entity` | — (required) | The `…_best_fishing_day` sensor of the spot shown first. It carries the summary, `health`, `timezone`, `generated` and `entry_id` in its attributes. |
+| `entities` | all spots | Optional list of `…_best_fishing_day` sensors for the spot selector. When omitted, every Fishing Forecast spot is offered. |
 | `title` | `Fishing Forecast` | Card header text. |
-| `collapsed_days` | `7` | Rows shown in the **Best windows** list before "Show all" (the score strip always shows the full range). |
-| `detail_start_hour` / `detail_end_hour` | `4` / `22` | Local-hour span of the day-detail chart. |
+| `collapsed_days` | `7` | Rows shown in the expandable **All windows** list before "Show all" (the day strip always shows the full range). |
+| `detail_start_hour` / `detail_end_hour` | `4` / `22` | Local-hour span of the day-detail chart. Widened automatically to include the whole recommended window, including the part of an overnight session after midnight. |
 
 ## What it shows
 
-- **Hero** — the highest-scoring day in range: weekday + date, best 2–3 h window,
-  a large score / 100 in the rating colour, an `outlook` badge, and up to four
-  condition highlights. Tap it to open that day's detail.
-- **Score by day** — a compact bar per day for the whole range (rating colour),
-  the best day starred, a dashed divider + "outlook from …" where the
-  modelled-tide horizon ends. Tap a bar for detail.
-- **Best windows** — window time + score per day, `collapsed_days` rows then
-  "Show all N days". Tap a row for detail.
-- **Day detail** — tap any day. Loads the full hourly series once via the
-  `fishing_forecast/hourly` websocket command and draws (as real SVG DOM nodes):
-  the hourly score curve, a wind overlay, solunar major/minor bands,
-  sunrise/sunset markers, tide high/low markers with times, and a peak-wind /
-  swell readout.
-- **Data health** — a small warning line if a source (weather, fine marine,
-  extended marine, astronomy) failed on the last update.
+In order: *When can I go? What other days look promising? What conditions should
+I expect?*
+
+- **Spot selector** — when more than one spot is configured. The selected day is
+  kept when switching if the new spot has it.
+- **Next session** — date (Today/Tomorrow), local start–end (with the weekday of
+  the end when it runs past midnight), rating in words plus a colour dot,
+  coverage (**Full forecast** / **Outlook**), the two conditions that most
+  lifted the pick, coverage notes, and the score as secondary text. A previously
+  recommended session in progress shows as **Underway** with its end time. With
+  nothing qualifying: "No upcoming window rated Fair or better".
+- **Best in forecast** — a compact row when it is a different session.
+- **Day strip** — every day with its best remaining window's score; the best in
+  forecast is starred, outlook days are faded with dashed bars, the selected day
+  is outlined (`aria-pressed`), and each button has a readable label (date,
+  window, rating, coverage). Today says "No windows left today" when they have all
+  started.
+- **Day detail** — directly below the strip. The hourly chart (score, wind,
+  recommended session outlined, solunar periods shaded and labelled, sunrise/
+  sunset, nautical twilight, tide curve with high/low times); **Weather and
+  marine** for the session (wind/gusts/direction, rain, pressure and trend, air,
+  cloud, waves, swell height/period/direction, sea temperature; humidity,
+  visibility, UV, modelled current and marine source under *More conditions*);
+  **Tides** (highs/lows with heights, daily range, rising/falling, source and
+  height datum); **Sun, moon and solunar** (nautical dawn/dusk, sunrise/sunset,
+  moonrise/set, phase and illumination, solunar periods — labelled as *not*
+  fishing windows). Missing values read "unavailable"; true zeros are shown.
+- **All windows** — expandable list, `collapsed_days` rows then "Show all N days".
+- **Forecast status** — when the forecast was generated and how long ago, a note
+  when the browser's time zone differs from the spot's, and a specific line when
+  a refresh failed (the last good forecast stays on screen and its started
+  windows still drop out), the forecast is older than two refresh intervals, a
+  source failed, or the hourly detail couldn't load.
+
+## Time zones and caching
+
+All labels, day grouping, chart ticks and tide markers use the spot's
+`timezone` attribute via `Intl.DateTimeFormat`, never the browser's zone — a
+browser set to UTC still shows Mindarie in Perth time.
+
+Hourly data is cached per `entry_id|generated`. A refresh or spot change gives a
+new key, so a new summary is never paired with an old chart, and a late response
+for another spot or an older forecast is stored under its own key and never
+drawn against the current summary. Keyboard focus and the selected day survive
+re-renders.
 
 ## How it loads (and the Firefox workaround)
 
@@ -72,4 +108,6 @@ Type: JavaScript Module
 - Uses Home Assistant theme variables, so it follows light/dark and custom themes.
 - The day-detail chart favours a few clear layers over a dense multi-axis plot;
   the numeric readout below it covers gust / swell period.
-- Iterate on it outside HA with `tools/card-preview/` (see `tools/README.md`).
+- Iterate on it outside HA with `tools/card-preview/` (see `tools/README.md`). The
+  preview has a second, marine-less copy of the Mindarie capture to exercise the
+  spot selector and outage messages, plus failed-refresh and failed-hourly toggles.

@@ -24,6 +24,7 @@ from ..util import local_midnight_utc, local_noon_utc
 
 # Sun center depression angles for twilight (degrees, negative = below horizon).
 _CIVIL_TWILIGHT = "-6"
+_NAUTICAL_TWILIGHT = "-12"
 
 
 def _as_utc(value: Any) -> datetime | None:
@@ -110,6 +111,10 @@ def astro_day(location: LocationConfig, local_day: date) -> AstroDay:
     twilight_obs.pressure = 0
     dawn = _as_utc(_event(twilight_obs.previous_rising, sun, use_center=True))
     dusk = _as_utc(_event(twilight_obs.next_setting, sun, use_center=True))
+    twilight_obs.horizon = _NAUTICAL_TWILIGHT
+    twilight_obs.date = ephem.Date(noon.replace(tzinfo=None))
+    nautical_dawn = _as_utc(_event(twilight_obs.previous_rising, sun, use_center=True))
+    nautical_dusk = _as_utc(_event(twilight_obs.next_setting, sun, use_center=True))
 
     moon_obs = _observer(location, noon)
     moonrise = _event_in_day(moon_obs, moon, day_start, day_end, "previous_rising", "next_rising")
@@ -128,6 +133,8 @@ def astro_day(location: LocationConfig, local_day: date) -> AstroDay:
         sunset_utc=sunset,
         dawn_utc=dawn,
         dusk_utc=dusk,
+        nautical_dawn_utc=nautical_dawn,
+        nautical_dusk_utc=nautical_dusk,
         moonrise_utc=moonrise,
         moonset_utc=moonset,
         moon_upper_transit_utc=upper,

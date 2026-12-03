@@ -39,6 +39,10 @@ WEATHER_HOURLY_FIELDS: Final = (
     "wind_direction_10m",
     "wind_gusts_10m",
     "weather_code",
+    # Display only (no scoring weight): shown in the card's expanded details.
+    "relative_humidity_2m",
+    "visibility",
+    "uv_index",
 )
 WEATHER_DAILY_FIELDS: Final = (
     "sunrise",
@@ -61,6 +65,9 @@ MARINE_HOURLY_FIELDS_FINE: Final = (
     "wind_wave_period",
     "sea_surface_temperature",
     "sea_level_height_msl",
+    # Display only (no scoring weight): modelled surface currents.
+    "ocean_current_velocity",
+    "ocean_current_direction",
 )
 # ncep_gfswave025 request — waves/swell only, full 16 day horizon, no tide.
 MARINE_HOURLY_FIELDS_EXTENDED: Final = (

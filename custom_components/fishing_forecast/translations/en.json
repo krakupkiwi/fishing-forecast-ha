@@ -22,7 +22,7 @@
     "step": {
       "init": {
         "title": "Fishing Forecast tuning",
-        "description": "The fishing style sets how much swell, wind, tide and time-of-day matter. Leave the preferred hours blank to consider the whole day.",
+        "description": "The fishing style sets how much swell, wind, tide and time-of-day matter. Leave the preferred hours blank to consider the whole day. Every hour of a session must fall in the preferred range; a range that crosses midnight works too, e.g. 20 to 4 for night sessions.",
         "data": {
           "profile": "Fishing style / target",
           "window_hours": "Fishing window length (hours)",
@@ -55,7 +55,10 @@
       },
       "today": { "name": "Fishing conditions today" },
       "best_window": { "name": "Best fishing window" },
-      "best_day": { "name": "Best fishing day" }
+      "best_day": { "name": "Best fishing day" },
+      "next_session": { "name": "Next fishing session" },
+      "next_high_tide": { "name": "Next high tide" },
+      "next_low_tide": { "name": "Next low tide" }
     }
   }
 }

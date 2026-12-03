@@ -19,6 +19,7 @@ async def test_setup_creates_sensors(hass: HomeAssistant, config_entry, mock_ope
         "sensor.mindarie_fishing_conditions_today",
         "sensor.mindarie_best_fishing_window",
         "sensor.mindarie_best_fishing_day",
+        "sensor.mindarie_next_fishing_session",
     ):
         assert hass.states.get(entity_id) is not None, f"{entity_id} missing"
 

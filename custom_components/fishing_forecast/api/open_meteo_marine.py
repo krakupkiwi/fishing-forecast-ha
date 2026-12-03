@@ -30,6 +30,8 @@ _FINE_MAP = {
     "wind_wave_period_s": "wind_wave_period",
     "sst_c": "sea_surface_temperature",
     "sea_level_m": "sea_level_height_msl",
+    "current_kmh": "ocean_current_velocity",
+    "current_direction_deg": "ocean_current_direction",
 }
 _EXTENDED_MAP = {
     "wave_height_m": "wave_height",
@@ -85,6 +87,8 @@ def parse_marine(
                 wind_wave_period_s=merged.get("wind_wave_period_s"),
                 sst_c=merged.get("sst_c"),
                 sea_level_m=sea_level,
+                current_kmh=merged.get("current_kmh"),
+                current_direction_deg=merged.get("current_direction_deg"),
                 has_fine_marine=has_fine,
                 has_tide=sea_level is not None,
             )

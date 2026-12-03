@@ -1,21 +1,29 @@
 """Emit a card fixture for tools/card-preview/preview.html.
 
-    python tools/card-preview/dump_fixture.py
+    python tools/card-preview/dump_fixture.py [--now 2026-09-10T02:00:00+00:00]
 
-Builds a ForecastBundle from the committed Open-Meteo captures in tests/fixtures/
-via the HA-free core, then writes card-fixture.json next to this script:
+Builds forecasts from the committed Open-Meteo captures in tests/fixtures/ via
+the HA-free core and writes card-fixture.json next to this script:
 
     {
-      "state":  { ...the sensor.<loc>_best_fishing_day attributes the card reads },
-      "hourly": { ...the fishing_forecast/hourly websocket payload }
+      "spots": [
+        { "entity_id": ..., "state": {...best_fishing_day attributes...},
+          "hourly": {...fishing_forecast/hourly payload...} },
+        ...
+      ]
     }
 
-Runs in the plain .venv (no Home Assistant needed).
+Two preview spots, both from the same Mindarie capture: the real one, and a
+"no marine" copy with both marine feeds removed (exercises the spot selector,
+coverage notes and the marine-outage status). They are preview stand-ins, not
+real locations. Runs in the plain .venv (no Home Assistant needed).
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import argparse
+from dataclasses import replace
+from datetime import datetime
 import json
 from pathlib import Path
 import sys
@@ -25,12 +33,13 @@ ROOT = HERE.parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT))
 
-from custom_components.fishing_forecast.core import build_forecast  # noqa: E402
+from custom_components.fishing_forecast.core import build_forecast, view_at  # noqa: E402
 from custom_components.fishing_forecast.models import LocationConfig  # noqa: E402
 from custom_components.fishing_forecast.profiles import scoring_config_for  # noqa: E402
 from custom_components.fishing_forecast.serialize import (  # noqa: E402
     bundle_full,
-    day_to_dict,
+    health_to_dict,
+    view_to_dict,
 )
 
 # Matches tests/integration/conftest.py's Mindarie config entry.
@@ -45,44 +54,68 @@ LOCATION = LocationConfig(
     timezone="Australia/Perth",
     elevation_m=6.0,
 )
-NOW = datetime(2026, 9, 10, 2, 0, tzinfo=UTC)
+DEFAULT_NOW = "2026-09-10T02:00:00+00:00"  # 10:00 Perth, the capture morning
 
 
 def _load(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def main() -> None:
+def _spot(entity_id: str, entry_id: str, location: LocationConfig, now: datetime, *, marine: bool):
     bundle = build_forecast(
-        LOCATION,
+        location,
         _load("weather_mindarie.json"),
-        _load("marine_mindarie.json"),
-        _load("marine_mindarie_gfswave.json"),
+        _load("marine_mindarie.json") if marine else None,
+        _load("marine_mindarie_gfswave.json") if marine else None,
         scoring_config_for("beach_sport"),
         days=14,
-        now_utc=NOW,
+        now_utc=now,
     )
-    best = bundle.best_day
+    view = view_at(bundle, now)
+    best = view.best_in_forecast
+    # Mirrors sensor._best_day_attrs + the status fields FishingForecastSensor adds.
     state = {
-        "friendly_name": f"{LOCATION.name} Best fishing day",
-        "entry_id": "preview",
-        "score": round(best.score, 1) if best and best.score is not None else None,
+        "friendly_name": f"{location.name} Best fishing day",
+        "score": round(best.window.score, 1) if best else None,
         "rating": best.rating.value if best else None,
-        "confidence": best.confidence.value if best else None,
-        "days": [day_to_dict(d) for d in bundle.daily],
-        "health": {
-            "weather": bundle.health.weather.value,
-            "marine_fine": bundle.health.marine_fine.value,
-            "marine_extended": bundle.health.marine_extended.value,
-            "astronomy": bundle.health.astronomy.value,
-        },
+        "confidence": best.window.confidence.value if best else None,
+        **view_to_dict(view),
+        "health": health_to_dict(bundle),
+        "entry_id": entry_id,
+        "update_ok": True,
+        "update_error": None,
+        "last_attempt": now.isoformat(),
+        "update_interval_minutes": 30,
     }
-    out = HERE / "card-fixture.json"
-    out.write_text(
-        json.dumps({"state": state, "hourly": bundle_full(bundle)}, indent=2),
-        encoding="utf-8",
+    return {
+        "entity_id": entity_id,
+        "state_value": state["best_in_forecast"]["date"] if state["best_in_forecast"] else None,
+        "state": state,
+        "hourly": {**bundle_full(bundle), "entry_id": entry_id},
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--now", default=DEFAULT_NOW, help="UTC ISO instant to view the forecast at"
     )
-    print(f"wrote {out.relative_to(ROOT)} ({len(state['days'])} days, {len(bundle.hourly)} hours)")
+    args = parser.parse_args()
+    now = datetime.fromisoformat(args.now)
+
+    spots = [
+        _spot("sensor.mindarie_best_fishing_day", "preview-mindarie", LOCATION, now, marine=True),
+        _spot(
+            "sensor.preview_no_marine_best_fishing_day",
+            "preview-no-marine",
+            replace(LOCATION, id="preview-no-marine", name="Preview (no marine)"),
+            now,
+            marine=False,
+        ),
+    ]
+    out = HERE / "card-fixture.json"
+    out.write_text(json.dumps({"now": now.isoformat(), "spots": spots}, indent=2), encoding="utf-8")
+    print(f"wrote {out.relative_to(ROOT)} ({len(spots)} spots, as of {now.isoformat()})")
 
 
 if __name__ == "__main__":
