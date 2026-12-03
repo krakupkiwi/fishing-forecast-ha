@@ -199,7 +199,9 @@ them.
 ### 4.3 `ephem` integration notes
 
 - `ephem` is **not** in HA Core `requirements.txt`, so it is a legitimate custom
-  requirement: `manifest.json` → `"requirements": ["ephem==4.2.1"]`,
+  requirement: `manifest.json` → `"requirements": ["ephem==4.2.1"]` (since 2026-12:
+  `ephem>=4.1.6`, because Home Assistant now pins `ephem==4.1.6` itself and
+  hassfest rejects a conflicting pin; the full test suite passes on 4.1.6),
   `"loggers": []` (ephem doesn't log).
 - C extension: HA installs it from the PyPI wheel at first setup. If a wheel is
   missing for an exotic arch (e.g. 32-bit armv7/musl — no wheel), setup fails loudly;

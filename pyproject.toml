@@ -11,7 +11,7 @@ authors = [{ name = "Sam" }]
 # custom_components/fishing_forecast/manifest.json (Home Assistant installs it).
 # It is duplicated here so the core scoring library and tests can run stand-alone.
 dependencies = [
-    "ephem==4.2.1",
+    "ephem>=4.1.6",
 ]
 
 [build-system]
