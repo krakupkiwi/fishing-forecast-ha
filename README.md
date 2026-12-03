@@ -5,8 +5,9 @@ out from the shore.
 
 Fishing Forecast rates every hour for the next 1–2 weeks from the conditions that
 matter for **land-based** fishing: wind, swell, tide, sun and moon, air pressure
-and rain. It finds each day's best session, highlights the standout day, and puts
-it all on a dashboard card.
+and rain. It tells you the next session worth going for, the best session in the
+forecast, and each day's best remaining window, and puts it all on a dashboard
+card.
 
 Tuned for the Perth metro coast (first location: **Mindarie, WA**), but it works
 anywhere you can give it a latitude and longitude.
@@ -15,16 +16,20 @@ anywhere you can give it a latitude and longitude.
 
 ## What you get
 
-- **A next-best-day headline** — the top day in range with its best window, a
-  0–100 rating, and the reasons behind it (offshore wind, solunar period, clean
-  swell…).
-- **A score for every day** at a glance, with the best day starred.
-- **The best 2–3 hour window for each day**, so you know *when* to go, not just
-  whether.
-- **Tap any day** for an hourly chart: the score curve, wind, solunar feeding
-  periods, sunrise/sunset, and tide highs and lows with their times.
-- **Sensors** for the best day and next window — use them in automations and
-  notifications.
+- **Next session** — the earliest upcoming 2–3 hour window rated Fair or better,
+  with its rating, whether it rests on the full forecast or an outlook, and the
+  two conditions that most lifted it. A session in progress shows as
+  **Underway**.
+- **Best in forecast** — the highest-rated upcoming session, preferring windows
+  with full forecast data.
+- **A strip of days** with each day's best *remaining* window. Windows that have
+  started drop out on the hour, even between forecast refreshes.
+- **Tap any day** for detail below the strip: an hourly chart with the session
+  highlighted, wind, swell, rain, pressure, temperatures, the tide curve with
+  highs and lows, sunrise/sunset, nautical twilight, moon and solunar periods.
+- **Several spots** on one card — switch between your configured locations.
+- **Sensors** for the next session, the best session, and the next high and low
+  tide — use them in automations and notifications.
 - **Fishing-style profiles** — tell it what you target and the scoring adapts.
 
 Everything runs on free, no-key data from [Open-Meteo](https://open-meteo.com)
@@ -32,7 +37,7 @@ plus offline sun/moon calculations. No account, no API key.
 
 ## Screenshots
 
-| Best windows per day | Tap a day for detail |
+| All windows | Tap a day for detail |
 |---|---|
 | ![Best windows list](https://raw.githubusercontent.com/krakupkiwi/fishing-forecast-ha/main/screenshots/card-best-windows.png) | ![Hourly day-detail chart](https://raw.githubusercontent.com/krakupkiwi/fishing-forecast-ha/main/screenshots/card-day-detail.png) |
 
@@ -63,8 +68,10 @@ type: custom:fishing-forecast-card
 entity: sensor.mindarie_best_fishing_day
 ```
 
-Use the **Best fishing day** sensor for your location. Card options (title, how
-many window rows to show before "show all", chart hours) are in
+Use the **Best fishing day** sensor for your location. With more than one
+location set up, the card offers a spot selector listing all of them; to limit
+it, add `entities:` with the **Best fishing day** sensors you want. Other options
+(title, how many window rows to show before "show all", chart hours) are in
 [`docs/card.md`](docs/card.md).
 
 ## Fishing style
@@ -81,9 +88,12 @@ reshapes how much wind, swell, tide and darkness count.
 
 ## Good to know
 
-- Days inside the modelled-tide horizon (~9 days) are marked **full forecast**.
-  Further out is **outlook** and shown as less certain — it never implies marine
-  precision it doesn't have.
+- A window is **full forecast** only when every hour in it has the fine marine
+  forecast and modelled tide (about the first 9 days). Otherwise it is
+  **outlook**, with the reason shown — e.g. "Fine swell forecast ends before this
+  session" or "Tide estimated from Fremantle".
+- All times are shown in the fishing spot's own time zone, whatever time zone
+  your browser is in.
 - The modelled tide is validated against the Fremantle gauge (r = 0.98) but is
   **not** an official tide table.
 - The 0–100 score **ranks the days against each other**. It is not a probability
@@ -95,6 +105,8 @@ Design notes, every scoring constant, and the calibration work live in
 [`docs/`](docs/): [architecture](docs/architecture.md) ·
 [scoring](docs/scoring.md) · [research](docs/research.md) ·
 [calibration](docs/calibration.md) · [tide](docs/tide.md) ·
+[card](docs/card.md) · [forecast coverage](docs/coverage.md) ·
+[validation](docs/validation.md) ·
 [local fishing knowledge](docs/fishing-knowledge.md).
 
 The scoring core imports nothing from Home Assistant and is tested against stored

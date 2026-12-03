@@ -29,7 +29,7 @@ REQUESTS: dict[str, tuple[str, dict[str, str]]] = {
             "longitude": str(LON),
             "hourly": "temperature_2m,precipitation,rain,showers,cloud_cover,"
             "surface_pressure,pressure_msl,wind_speed_10m,wind_direction_10m,"
-            "wind_gusts_10m,weather_code",
+            "wind_gusts_10m,weather_code,relative_humidity_2m,visibility,uv_index",
             "daily": "sunrise,sunset,daylight_duration,moonrise,moonset,moon_phase",
             "timezone": TZ,
             "forecast_days": "16",

@@ -47,6 +47,9 @@ def parse_weather(payload: dict[str, Any]) -> list[WeatherHour]:
                 pressure_msl_hpa=opt_float(f.get("pressure_msl")),
                 air_temp_c=opt_float(f.get("temperature_2m")),
                 weather_code=opt_int(f.get("weather_code")),
+                humidity_pct=opt_float(f.get("relative_humidity_2m")),
+                visibility_m=opt_float(f.get("visibility")),
+                uv_index=opt_float(f.get("uv_index")),
             )
         )
     return rows

@@ -19,6 +19,11 @@ Exact request URLs (including every parameter) are recorded in `manifest.json`
 after each capture. Keep the parameters in `_capture.py` aligned with
 `custom_components/fishing_forecast/const.py`.
 
+The committed captures (2026-09-10) predate the display-only weather fields
+`relative_humidity_2m`, `visibility` and `uv_index`; tests treat them as
+unavailable. Don't regenerate casually: `tests/test_recommendations.py` replays
+these exact captures (the saved Mindarie replay in `docs/improvement-plan.md`).
+
 These are live forecasts, so the *values* change every regeneration; tests assert
 on **shape and horizon**, not specific numbers. Deterministic scoring edge-case
 tests use small hand-authored fixtures added in Phase 2, kept as separate files.

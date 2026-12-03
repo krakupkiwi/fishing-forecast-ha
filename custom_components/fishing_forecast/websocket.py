@@ -51,4 +51,6 @@ def ws_hourly(
         connection.send_error(msg["id"], "not_ready", "Forecast not available yet")
         return
 
-    connection.send_result(msg["id"], bundle_full(coordinator.data))
+    # ``entry_id`` + ``generated`` let the card key its hourly cache and drop a
+    # late response that belongs to another location or an older forecast.
+    connection.send_result(msg["id"], {**bundle_full(coordinator.data), "entry_id": entry.entry_id})

@@ -14,7 +14,7 @@ from .const import (
     CONF_MARINE_LONGITUDE,
 )
 from .coordinator import FishingForecastConfigEntry
-from .serialize import bundle_full
+from .serialize import bundle_full, view_to_dict
 
 _REDACT = {CONF_LATITUDE, CONF_LONGITUDE, CONF_MARINE_LATITUDE, CONF_MARINE_LONGITUDE}
 
@@ -37,4 +37,5 @@ async def async_get_config_entry_diagnostics(
         },
         "last_update_success": coordinator.last_update_success,
         "forecast": bundle_full(coordinator.data) if coordinator.data else None,
+        "view": view_to_dict(coordinator.view) if coordinator.view else None,
     }

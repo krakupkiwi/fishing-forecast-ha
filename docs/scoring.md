@@ -339,7 +339,13 @@ Never emit a numeric score built from nothing.
 - Window score = mean of the hourly scores, with a mild centre weight:
   weights `[1, 1.3, 1]` for a 3-h window (normalised). Generalise: triangular.
 - A window is only valid if **all** its hours have a non-`None` score and (optionally)
-  fall within `preferred_hours` if the user set that.
+  fall within `preferred_hours` if the user set that. `preferred_hours = (start, end)`
+  is an inclusive range of local *sample* hours; when `start > end` it wraps past
+  midnight, so `(20, 4)` allows hours 20–23 and 0–4 (a 23:00–02:00 session
+  qualifies, 03:00–06:00 does not because its 05:00 hour is outside).
+- A window's `confidence` is `full` only when **every** hour in it is `full`
+  (fine marine + modelled tide); otherwise `outlook`, with `coverage_notes`
+  saying why (see §15).
 - Return the highest-scoring window as `FishingWindow(start_utc, end_utc, score)`
   where `end_utc` is the **exclusive** boundary = start of the hour after the last
   included sample (`is_end_inclusive_sample = False`). So "17:00–20:00 @ 91" means
@@ -355,6 +361,24 @@ Spec worked example (must be a test):
 → { start: 17:00, end: 20:00, score: 91 }
 ```
 
+### 11.1 Recommendations (docs/improvement-plan.md §1)
+
+Computed in the backend (`scoring.windows.recommend`, `core.view_at`) and shared by
+the sensors and the card. "Upcoming" means the window starts **strictly after**
+now; a window starting exactly now has started.
+
+| Recommendation | Rule |
+|---|---|
+| **Next session** | Earliest upcoming window with score ≥ `next_session_min_score` (60, the Fair band — a proposed default). None → "No upcoming window rated Fair or better". |
+| **Best in forecast** | Highest-scoring upcoming window with `full` confidence; if none is full, the highest outlook window (labelled). Ties go to the earlier window. |
+| **Underway** | The previously recommended next session, while `start ≤ now < end`. Carried across forecast refreshes. While it runs, Next session must start at or after its end (no overlapping recommendation). |
+
+The view is recomputed after every refresh **and** at the next window boundary,
+tide turn or local midnight (`core.next_view_change`), so a started window stops
+being offered even if a source refresh is late. Windows are grouped under the
+local date they **start** on; a session ending after midnight is flagged
+`ends_next_day`.
+
 ---
 
 ## 12. Daily score
@@ -367,6 +391,11 @@ daily_score = 0.8 * best_window.score + 0.2 * second_best_nonoverlapping_window.
 
 **Not** the 24-hour mean (that punishes a day with one great session). A day with no
 valid window (all hours unscored) → `score = None`, `rating = "unknown"`.
+
+As shown (sensors, card) the day's window and score are its best **remaining**
+window: windows that have started are excluded and past days are dropped. When
+today had windows but none remain, `no_remaining_window = true` and the row says
+so. Hourly readings for earlier hours stay available in day detail.
 
 `confidence`: day is `full` if ≥ `day.full_hours_fraction` (default 0.6) of its
 **06:00–21:00 local** hours have `confidence = full`, else `outlook`.
@@ -384,6 +413,10 @@ Generated from the winning window's dominant positives, e.g.:
 - swell 0.5–1.5 m, period ≥ 12 s → `"Clean {h:.1f} m groundswell"`
 
 Max 4, ordered by component weight × (score − 60).
+
+A condition is only cited when its component carried weight in those hours'
+scores ("Why this window"). Outlook hours compute a fallback tide score but give
+it no weight, so they never produce a tide highlight.
 
 ---
 
@@ -417,3 +450,26 @@ compresses the scale without improving ranking, so it is opt-in.
 - `sun.base` 40 → 36.
 
 Rationale and the backtest evidence: `docs/calibration.md`.
+
+---
+
+## 15. Input provenance and window coverage (docs/improvement-plan.md §2)
+
+Every hour records where its inputs came from:
+
+| Field | Values |
+|---|---|
+| `marine_source` | `fine` (best_match MFWAM) · `coarse` (ncep_gfswave025 only) · `None` (missing) |
+| `tide_source` | `modelled` (Open-Meteo sea level) · `harmonic` (station prediction, see docs/tide.md) · `None` |
+| `tide_station` | harmonic station name when `tide_source = harmonic` |
+
+A window's coverage is derived from the hours it spans, not the day.
+`coverage_notes` explain an outlook window in plain words:
+
+- "Fine swell forecast ends during this session" — the window straddles the cutoff
+- "Fine swell forecast ends before this session" / "Fine swell forecast unavailable"
+- "No swell forecast for this session", "Swell missing for part of this session"
+- "Tide estimated from Fremantle", "No tide forecast for this session"
+
+Coverage (which inputs exist) is separate from forecast age (when it was
+generated); the card shows both. The day-level `confidence` (§12) is unchanged.
