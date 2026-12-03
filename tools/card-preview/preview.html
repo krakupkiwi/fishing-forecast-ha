@@ -119,6 +119,7 @@
       <button id="list" aria-pressed="false">Window list</button>
       <button id="fail" aria-pressed="false">Failed refresh</button>
       <button id="wsfail" aria-pressed="false">Hourly fails</button>
+      <button id="old" aria-pressed="false">Old backend</button>
       <span id="tz" style="color: var(--secondary-text-color)"></span>
       <span id="err" style="color: var(--error-color)"></span>
     </div>
@@ -171,7 +172,7 @@
     </script>
     <script src="../../custom_components/fishing_forecast/frontend/fishing-forecast-card.js"></script>
     <script>
-      const state = { instances: [], fixture: null, fail: false, wsfail: false };
+      const state = { instances: [], fixture: null, fail: false, wsfail: false, old: false };
       document.getElementById("tz").textContent =
         "browser zone: " + Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -179,6 +180,12 @@
         const states = {};
         for (const spot of fixture.spots) {
           const attrs = { ...spot.state };
+          if (state.old) {
+            // A v0.2 integration's sensor: only these attributes existed.
+            for (const k of Object.keys(attrs)) {
+              if (!["score", "rating", "confidence", "days", "health", "entry_id", "friendly_name"].includes(k)) delete attrs[k];
+            }
+          }
           if (state.fail) {
             attrs.update_ok = false;
             attrs.update_error = "weather fetch failed: preview: simulated outage";
@@ -186,7 +193,7 @@
           states[spot.entity_id] = {
             entity_id: spot.entity_id,
             state: spot.state_value ?? "unknown",
-            last_updated: fixture.now + (state.fail ? "#fail" : ""),
+            last_updated: fixture.now + (state.fail ? "#fail" : "") + (state.old ? "#old" : ""),
             last_changed: fixture.now,
             attributes: attrs,
           };
@@ -264,6 +271,12 @@
       document.getElementById("fail").addEventListener("click", () => {
         state.fail = !state.fail;
         press("fail", state.fail);
+        for (const e of state.instances) e.hass = makeHass(state.fixture);
+      });
+
+      document.getElementById("old").addEventListener("click", () => {
+        state.old = !state.old;
+        press("old", state.old);
         for (const e of state.instances) e.hass = makeHass(state.fixture);
       });
 
